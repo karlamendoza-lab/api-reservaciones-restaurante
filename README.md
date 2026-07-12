@@ -20,3 +20,8 @@ Sigue estos pasos para clonar el proyecto y levantar el servidor en tu entorno l
 Abre la terminal en la raíz de la carpeta del proyecto y ejecuta:
 ```bash
 npm install
+
+### API en Producción
+Puedes probar la API aquí: [https://api-reservaciones-restaurante-1.onrender.com](https://api-reservaciones-restaurante-1.onrender.com)
+
+## TAREA TERMINADA.
