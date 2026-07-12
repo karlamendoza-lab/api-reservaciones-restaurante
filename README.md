@@ -22,6 +22,6 @@ Abre la terminal en la raíz de la carpeta del proyecto y ejecuta:
 npm install
 
 ### API en Producción
-Puedes probar la API aquí: [https://api-reservaciones-restaurante-1.onrender.com](https://api-reservaciones-restaurante-1.onrender.com)
+Puedes probar la API aquí: (https://api-reservaciones-restaurante-1.onrender.com)
 
 ## TAREA TERMINADA.
