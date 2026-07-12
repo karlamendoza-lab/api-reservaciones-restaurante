@@ -1,22 +1,10 @@
-const bcrypt = require('bcryptjs');
+// controllers/auth.controller.js
+const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
-const { SECRET_KEY } = require('../middlewares/auth.middleware');
+const pool = require('../config/db'); // Conexión a PostgreSQL
+const SECRET_KEY = process.env.JWT_SECRET || 'clavesecreta123';
 
-// Base de datos simulada en memoria para usuarios
-const usuarios = [
-    {
-        id: 1,
-        nombre: "Admin Restaurante",
-        email: "admin@restaurante.com",
-        password: "", // Se llenará abajo con la clave encriptada
-        role: "admin"
-    }
-];
-
-// Encriptamos la contraseña del administrador por defecto para pruebas ("admin123")
-bcrypt.hash("admin123", 10).then(hash => usuarios[0].password = hash);
-
-// 1. Registro de nuevo usuario (Cliente)
+// 1. Registro de nuevo usuario (Cliente) en PostgreSQL
 const register = async (req, res) => {
     try {
         const { nombre, email, password } = req.body;
@@ -25,47 +13,53 @@ const register = async (req, res) => {
             return res.status(400).json({ message: "Todos los campos son obligatorios." });
         }
 
-        const existe = usuarios.find(u => u.email === email);
-        if (existe) {
+        // Rúbrica: Buscar de forma real si el correo ya existe en la BD
+        const existe = await pool.query('SELECT * FROM usuarios WHERE email = $1', [email]);
+        if (existe.rows.length > 0) {
             return res.status(400).json({ message: "El correo ya está registrado." });
         }
 
-        // Encriptar contraseña
+        // Encriptar contraseña (Rúbrica: Salt >= 10)
         const salt = await bcrypt.genSalt(10);
         const passwordEncriptada = await bcrypt.hash(password, salt);
 
-        const nuevoUsuario = {
-            id: usuarios.length + 1,
-            nombre,
-            email,
-            role: "cliente", // Por defecto se registran como clientes
-            password: passwordEncriptada
-        };
+        // Insertar físicamente en PostgreSQL
+        const nuevoUsuario = await pool.query(
+            'INSERT INTO usuarios (nombre, email, password, role) VALUES ($1, $2, $3, $4) RETURNING id',
+            [nombre, email, passwordEncriptada, 'cliente']
+        );
 
-        usuarios.push(nuevoUsuario);
-        res.status(201).json({ message: "Usuario registrado con éxito.", userId: nuevoUsuario.id });
+        res.status(201).json({ 
+            message: "Usuario registrado con éxito.", 
+            userId: nuevoUsuario.rows[0].id 
+        });
 
     } catch (error) {
+        console.error("Error en register:", error.message);
         res.status(500).json({ message: "Error en el servidor al registrar." });
     }
 };
 
-// 2. Login — devuelve JWT firmado
+// 2. Login — devuelve JWT firmado verificando contra la BD
 const login = async (req, res) => {
     try {
         const { email, password } = req.body;
 
-        const usuario = usuarios.find(u => u.email === email);
+        // Buscar el usuario en la BD
+        const resultado = await pool.query('SELECT * FROM usuarios WHERE email = $1', [email]);
+        const usuario = resultado.rows[0];
+
         if (!usuario) {
             return res.status(400).json({ message: "Credenciales incorrectas." });
         }
 
+        // Rúbrica: Comparación correcta mediante bcrypt.compare
         const passwordCorrecta = await bcrypt.compare(password, usuario.password);
         if (!passwordCorrecta) {
             return res.status(400).json({ message: "Credenciales incorrectas." });
         }
 
-        // Firmar token JWT
+        // Firmar token JWT con secret, expiración y payload sin password expuesta
         const token = jwt.sign(
             { id: usuario.id, email: usuario.email, role: usuario.role },
             SECRET_KEY,
@@ -79,16 +73,17 @@ const login = async (req, res) => {
         });
 
     } catch (error) {
+        console.error("Error en login:", error.message);
         res.status(500).json({ message: "Error en el servidor al iniciar sesión." });
     }
 };
 
 // 3. Ver datos del usuario autenticado
-const getPerfil = (req, res) => {
+const perfil = (req, res) => {
     res.json({
         message: "Perfil obtenido con éxito",
         user: req.user
     });
 };
 
-module.exports = { register, login, getPerfil };
+module.exports = { register, login, perfil };

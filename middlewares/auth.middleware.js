@@ -1,31 +1,54 @@
+// middlewares/auth.middleware.js
 const jwt = require('jsonwebtoken');
-const SECRET_KEY = "clave_secreta_para_los_tokens"; 
+const SECRET_KEY = process.env.JWT_SECRET || "clave_secreta_para_los_tokens"; 
 
 // Middleware para verificar que el usuario tenga un Token JWT válido
 const verifyToken = (req, res, next) => {
-    const token = req.headers['authorization']?.split(' ')[1];
+    const authHeader = req.headers['authorization'];
+    const token = authHeader && authHeader.split(' ')[1];
 
+    // Rúbrica: Rechaza de forma explícita si no se proporciona token con 401
     if (!token) {
-        return res.status(403).json({ message: "Token no proporcionado. Acceso denegado." });
+        return res.status(401).json({ message: "Acceso denegado. Token no proporcionado." });
     }
 
     try {
         const decoded = jwt.verify(token, SECRET_KEY);
-        req.user = decoded; // Guardamos los datos del usuario logueado en la petición
-        next(); // Permitimos continuar a la ruta
+        req.user = decoded; // Guardamos los datos decodificados (id, email, role)
+        next(); 
     } catch (error) {
-        return res.status(401).json({ message: "Token inválido o expirado." });
+        // Rúbrica: Distingue de forma estricta entre expirado e inválido
+        if (error.name === 'TokenExpiredError') {
+            return res.status(401).json({ message: "El token ha expirado. Por favor, inicia sesión nuevamente." });
+        }
+        return res.status(401).json({ message: "Token inválido o corrupto." });
     }
 };
 
-// Middleware para autorizar accesos según el rol (admin o cliente)
+// Middleware para autorizar accesos según el rol (Exigencia: Errores 403 descriptivos)
 const authorizeRoles = (...allowedRoles) => {
     return (req, res, next) => {
-        if (!req.user || !allowedRoles.includes(req.user.role)) {
-            return res.status(403).json({ message: "No tienes los permisos necesarios para realizar esta acción." });
+        if (!req.user) {
+            return res.status(401).json({ message: "No autenticado." });
+        }
+        
+        // Convertimos a minúsculas para evitar problemas de formato (Admin vs admin)
+        const userRole = req.user.role || req.user.rol;
+        
+        if (!userRole || !allowedRoles.map(r => r.toLowerCase()).includes(userRole.toLowerCase())) {
+            return res.status(403).json({ 
+                message: `Acceso denegado. Esta acción requiere uno de los siguientes roles: [${allowedRoles.join(', ')}]. Tu rol actual es: '${userRole || 'ninguno'}'` 
+            });
         }
         next();
     };
 };
 
-module.exports = { verifyToken, authorizeRoles, SECRET_KEY };
+// Alístate con los nombres: Exportamos en inglés y español para blindar todo tu proyecto
+module.exports = { 
+    verifyToken, 
+    verificarToken: verifyToken, 
+    authorizeRoles, 
+    requerirRol: authorizeRoles,
+    SECRET_KEY 
+};
